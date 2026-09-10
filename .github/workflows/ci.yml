@@ -89,4 +89,4 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Audit Rust dependencies
-        run: cargo audit --manifest-path apps/desktop/src-tauri/Cargo.toml
+        run: cargo audit --deny unsound --file apps/desktop/src-tauri/Cargo.lock
