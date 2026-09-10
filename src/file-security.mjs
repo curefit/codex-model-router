@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, statSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, statSync } from "node:fs";
 
 let windowsSid;
 
@@ -26,6 +26,10 @@ export function windowsFullControlGrant(sid) {
 }
 
 export function protectPrivateFile(target) {
+  const metadata = lstatSync(target);
+  if (metadata.isSymbolicLink() || !metadata.isFile()) {
+    throw new Error("Private files must be regular files, not symbolic links.");
+  }
   chmodSync(target, 0o600);
   if (process.platform !== "win32") return target;
   const sid = currentWindowsSid();
@@ -37,9 +41,35 @@ export function protectPrivateFile(target) {
   return target;
 }
 
+export function ensurePrivateDirectory(target) {
+  mkdirSync(target, { recursive: true, mode: 0o700 });
+  const metadata = lstatSync(target);
+  if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+    throw new Error("Private output paths must be real directories, not symbolic links.");
+  }
+  if (process.platform !== "win32") {
+    chmodSync(target, 0o700);
+    return target;
+  }
+  const sid = currentWindowsSid();
+  execFileSync(
+    "icacls.exe",
+    [target, "/inheritance:r", "/grant:r", windowsFullControlGrant(sid)],
+    { stdio: "ignore" },
+  );
+  return target;
+}
+
 export function privateFileIsProtected(target) {
   if (!existsSync(target)) return false;
-  if (process.platform !== "win32") return (statSync(target).mode & 0o777) === 0o600;
+  let metadata;
+  try {
+    metadata = lstatSync(target);
+  } catch {
+    return false;
+  }
+  if (metadata.isSymbolicLink() || !metadata.isFile()) return false;
+  if (process.platform !== "win32") return (metadata.mode & 0o777) === 0o600;
   const script = [
     // Get-Acl lazy-loads Microsoft.PowerShell.Security, which can fail under
     // concurrent Windows processes. The .NET API returns the same FileSecurity

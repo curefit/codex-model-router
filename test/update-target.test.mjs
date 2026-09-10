@@ -8,6 +8,7 @@ import {
   checkForUpdate,
   currentCheckoutInstaller,
   installationNeedsRefresh,
+  pinnedUpdateCommit,
   resolveCommand,
   trayRefreshRequired,
 } from "../src/update.mjs";
@@ -38,6 +39,19 @@ test("an update reinstalls a revision pulled outside the updater", () => {
   assert.equal(
     installationNeedsRefresh({ current: { commit: "new-revision" } }, "new-revision"),
     false,
+  );
+});
+
+test("updates require an immutable commit pin", () => {
+  const commit = "A".repeat(40);
+  assert.equal(pinnedUpdateCommit({ CODEX_ROUTER_UPDATE_COMMIT: commit }), commit.toLowerCase());
+  assert.throws(
+    () => pinnedUpdateCommit({ CODEX_ROUTER_UPDATE_COMMIT: "main" }),
+    /40-character release commit/,
+  );
+  assert.throws(
+    () => pinnedUpdateCommit({}),
+    /40-character release commit/,
   );
 });
 

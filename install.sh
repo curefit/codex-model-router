@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 
-repository_url=${CODEX_ROUTER_REPOSITORY_URL:-https://github.com/DrOetker747/codex-model-router.git}
+repository_url=${CODEX_ROUTER_REPOSITORY_URL:-https://github.com/curefit/codex-model-router.git}
+repository_ref=${CODEX_ROUTER_REF:-}
 default_data_dir=${XDG_DATA_HOME:-$HOME/.local/share}
 install_dir=$default_data_dir/codex-router
 prepare_only=false
@@ -48,6 +49,19 @@ die() {
   printf 'codex-router: %s\n' "$*" >&2
   exit 1
 }
+
+require_immutable_ref() {
+  if [ -z "$repository_ref" ]; then
+    die "Remote installation requires CODEX_ROUTER_REF set to a trusted 40-character commit SHA."
+  fi
+  if ! printf '%s' "$repository_ref" | /usr/bin/grep -Eq '^[0-9a-fA-F]{40}$'; then
+    die "CODEX_ROUTER_REF must be a 40-character commit SHA; mutable branch names are not accepted."
+  fi
+}
+
+if [ -n "${CODEX_ROUTER_REPOSITORY_URL:-}" ] && [ "${CODEX_ROUTER_ALLOW_CUSTOM_REPOSITORY:-0}" != "1" ]; then
+  die "Custom repository URLs require CODEX_ROUTER_ALLOW_CUSTOM_REPOSITORY=1."
+fi
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -154,7 +168,7 @@ if [ -z "$repo_dir" ]; then
   if [ -d "$install_dir/.git" ]; then
     origin_url=$(git -C "$install_dir" remote get-url origin 2>/dev/null || true)
     case "$origin_url" in
-      "$repository_url"|https://github.com/DrOetker747/codex-model-router|https://github.com/DrOetker747/codex-model-router.git|git@github.com:DrOetker747/codex-model-router.git)
+      https://github.com/curefit/codex-model-router|https://github.com/curefit/codex-model-router.git|git@github.com:curefit/codex-model-router.git)
         ;;
       *)
         die "$install_dir already contains a different Git repository"
@@ -166,16 +180,27 @@ if [ -z "$repo_dir" ]; then
     current_branch=$(git -C "$install_dir" branch --show-current)
     [ "$current_branch" = "main" ] ||
       die "$install_dir must be on its main branch before updating"
-    printf 'Updating %s...\n' "$install_dir"
+    require_immutable_ref
+    printf 'Updating %s to %s...\n' "$install_dir" "$repository_ref"
     previous_revision=$(git -C "$install_dir" rev-parse HEAD)
     git -C "$install_dir" update-ref refs/codex-router/rollback "$previous_revision"
-    git -C "$install_dir" pull --ff-only origin main
+    git -C "$install_dir" fetch --quiet --depth 1 origin "$repository_ref"
+    git -C "$install_dir" checkout --detach --quiet "$repository_ref"
+    actual_revision=$(git -C "$install_dir" rev-parse HEAD)
+    [ "$actual_revision" = "$(printf '%s' "$repository_ref" | tr '[:upper:]' '[:lower:]')" ] ||
+      die "Fetched revision did not match CODEX_ROUTER_REF."
   elif [ -e "$install_dir" ]; then
     die "$install_dir already exists and is not a codex-router checkout"
   else
     mkdir -p "$(dirname -- "$install_dir")"
-    printf 'Cloning codex-router to %s...\n' "$install_dir"
-    git clone --depth 1 "$repository_url" "$install_dir"
+    require_immutable_ref
+    printf 'Cloning codex-router at %s to %s...\n' "$repository_ref" "$install_dir"
+    git clone --no-checkout "$repository_url" "$install_dir"
+    git -C "$install_dir" fetch --quiet --depth 1 origin "$repository_ref"
+    git -C "$install_dir" checkout --detach --quiet "$repository_ref"
+    actual_revision=$(git -C "$install_dir" rev-parse HEAD)
+    [ "$actual_revision" = "$(printf '%s' "$repository_ref" | tr '[:upper:]' '[:lower:]')" ] ||
+      die "Fetched revision did not match CODEX_ROUTER_REF."
   fi
   repo_dir=$install_dir
 fi

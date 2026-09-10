@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import {
   PYTHON_REQUIREMENTS,
+  SOURCE_ROOT,
   installedDistributionVersion,
   installerRequirementDrift,
   recordStep,
@@ -113,7 +114,12 @@ test("distribution lookup normalizes names and ignores extras", () => {
   }
 });
 
-test("both installers pin the same LiteLLM and FastAPI versions", () => {
+test("both installers use the lockfile containing the direct pins", () => {
   assert.equal(PYTHON_REQUIREMENTS.length, 2);
   assert.deepEqual(installerRequirementDrift(), []);
+  const lockfile = readFileSync(path.join(SOURCE_ROOT, "requirements.lock"), "utf8");
+  for (const requirement of PYTHON_REQUIREMENTS) {
+    const escaped = requirement.replace(/[.*+?^${}()|[\[\]\\]/g, "\\$&");
+    assert.match(lockfile, new RegExp(`^${escaped}`, "m"));
+  }
 });

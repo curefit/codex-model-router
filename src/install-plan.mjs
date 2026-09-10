@@ -14,9 +14,8 @@ import { fileURLToPath } from "node:url";
 export const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // litellm 1.95.0 needs fastapi<0.140 (get_flat_dependant was removed); re-test
-// before lifting either pin. bin/install and install.ps1 repeat these literals
-// so both scripts stay readable; `installerRequirementDrift` fails the test
-// suite if a copy is edited alone.
+// before lifting either pin. The complete transitive tree lives in the
+// hash-locked requirements.lock file.
 export const PYTHON_REQUIREMENTS = ["litellm[proxy]==1.95.0", "fastapi==0.139.2"];
 
 const STAMP_NAME = ".codex-router-install.json";
@@ -105,7 +104,10 @@ export const STEPS = {
   "python-deps": {
     stamp: (root) => path.join(root, ".venv", STAMP_NAME),
     fingerprint: (root) =>
-      sha256([`python:${venvPythonVersion(root)}`, ...PYTHON_REQUIREMENTS].join("\0")),
+      sha256([
+        `python:${venvPythonVersion(root)}`,
+        readFile(path.join(root, "requirements.lock")) ?? "",
+      ].join("\0")),
     installed: (root, platform) => {
       if (!existsSync(venvPython(root, platform))) return false;
       return PYTHON_REQUIREMENTS.every((requirement) => {
@@ -143,12 +145,13 @@ export function recordStep(step, { root = SOURCE_ROOT } = {}) {
   return target;
 }
 
-// The installers hold the pins as literals so the shell stays readable; this
-// check keeps those copies identical to PYTHON_REQUIREMENTS.
+// Both installers must consume the same repository-owned lockfile. This is a
+// structural check so a platform-specific installer cannot silently fall back
+// to an unpinned dependency install.
 export function installerRequirementDrift(root = SOURCE_ROOT) {
   return [path.join("bin", "install"), "install.ps1"].filter((script) => {
     const contents = readFile(path.join(root, script)) ?? "";
-    return !PYTHON_REQUIREMENTS.every((requirement) => contents.includes(requirement));
+    return !contents.includes("requirements.lock");
   });
 }
 

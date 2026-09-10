@@ -113,14 +113,16 @@ diff -u ~/.codex/config.toml.pre-codex-router ~/.codex/config.toml
 
 ## Dependency and release hygiene
 
-LiteLLM is version-pinned because it processes prompts, tool calls, streams, and
-provider responses. Node dependencies are locked by `package-lock.json`. CI runs
-syntax, audit, and route/state tests on macOS, Linux, and Windows. Tagged source
-archives include SHA-256 checksums and GitHub build-provenance attestations.
+LiteLLM and its transitive Python dependencies are installed from the
+hash-locked `requirements.lock`. Node dependencies are locked by
+`package-lock.json`. CI runs syntax, audit, and route/state tests on macOS,
+Linux, and Windows. Tagged source archives include SHA-256 checksums and GitHub
+build-provenance attestations.
 
-The convenience bootstrap commands track the repository's default branch. Users
-who need a fully reviewable or pinned install should download a tagged archive,
-verify `SHA256SUMS` and its provenance, inspect it, and run the local installer.
+The installer requires an immutable trusted commit for remote bootstrap, and
+the updater requires an explicit immutable commit for each update. Users who
+need a fully reviewable install should download a tagged archive, verify
+`SHA256SUMS` and its provenance, inspect it, and run the local installer.
 
 Model discovery is read-only and never edits the registry. The live compatibility
 suite requires both `--live` and `--yes` because it sends prompts and consumes
@@ -137,7 +139,7 @@ the redacted doctor/support workflows.
 
 ## Reporting a vulnerability
 
-Use [GitHub Private Vulnerability Reporting](https://github.com/duolahypercho/codex-router/security/advisories/new).
+Use [GitHub Private Vulnerability Reporting](https://github.com/curefit/codex-model-router/security/advisories/new).
 Do not include technical vulnerability details, access tokens, API keys,
 credential files, full prompts, response bodies, or unredacted logs in a public
 issue.

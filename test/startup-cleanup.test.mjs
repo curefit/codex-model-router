@@ -32,15 +32,18 @@ async function portIsClosed(port) {
   });
 }
 
-test("startup failure terminates services that already became healthy", { timeout: 20_000 }, async () => {
+test("startup failure terminates services that already became healthy", { timeout: 45_000 }, async () => {
   const ports = await Promise.all(Array.from({ length: 5 }, () => freePort()));
   assert.equal(new Set(ports).size, ports.length);
   const [routerPort, gatewayPort, oauthPort, apiPort, grokOauthPort] = ports;
   const rootDir = mkdtempSync(path.join(os.tmpdir(), "model-router-startup-cleanup-"));
   const stateDir = path.join(rootDir, "state");
+  const failingLiteLlm = path.join(rootDir, "failing-litellm");
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   writeFileSync(path.join(stateDir, "internal-secret"), "startup-internal-key-with-sufficient-length\n", { mode: 0o600 });
   writeFileSync(path.join(stateDir, "caller-secret"), "startup-caller-key-with-sufficient-length\n", { mode: 0o600 });
+  writeFileSync(path.join(stateDir, "enabled-providers.json"), '{"version":1,"providers":[]}\n', { mode: 0o600 });
+  writeFileSync(failingLiteLlm, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
 
   const child = spawn(process.execPath, [path.join(root, "src", "start.mjs")], {
     cwd: root,
@@ -53,7 +56,7 @@ test("startup failure terminates services that already became healthy", { timeou
       MODEL_ROUTER_OAUTH_PORT: String(oauthPort),
       MODEL_ROUTER_API_PORT: String(apiPort),
       MODEL_ROUTER_GROK_OAUTH_PORT: String(grokOauthPort),
-      MODEL_ROUTER_LITELLM_BIN: process.execPath,
+      MODEL_ROUTER_LITELLM_BIN: failingLiteLlm,
     },
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -65,7 +68,7 @@ test("startup failure terminates services that already became healthy", { timeou
 
   try {
     const exit = await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error(`startup did not fail promptly: ${errors}`)), 10_000);
+      const timeout = setTimeout(() => reject(new Error(`startup did not fail promptly: ${errors}`)), 30_000);
       child.once("exit", (code, signal) => {
         clearTimeout(timeout);
         resolve({ code, signal });

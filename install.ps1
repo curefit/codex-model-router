@@ -25,7 +25,21 @@ $PreviousRevision = $null
 $RepositoryUrl = if ($env:CODEX_ROUTER_REPOSITORY_URL) {
   $env:CODEX_ROUTER_REPOSITORY_URL
 } else {
-  "https://github.com/DrOetker747/codex-model-router.git"
+  "https://github.com/curefit/codex-model-router.git"
+}
+$RepositoryRef = if ($env:CODEX_ROUTER_REF) { $env:CODEX_ROUTER_REF.Trim() } else { "" }
+
+function Assert-ImmutableRef {
+  if (-not $RepositoryRef) {
+    throw "Remote installation requires CODEX_ROUTER_REF set to a trusted 40-character commit SHA."
+  }
+  if ($RepositoryRef -notmatch '^[0-9a-fA-F]{40}$') {
+    throw "CODEX_ROUTER_REF must be a 40-character commit SHA; mutable branch names are not accepted."
+  }
+}
+
+if ($env:CODEX_ROUTER_REPOSITORY_URL -and $env:CODEX_ROUTER_ALLOW_CUSTOM_REPOSITORY -ne "1") {
+  throw "Custom repository URLs require CODEX_ROUTER_ALLOW_CUSTOM_REPOSITORY=1."
 }
 
 function Assert-Command([string]$Name, [string]$Help) {
@@ -60,10 +74,9 @@ if (-not $CheckoutInstall) {
       }
       $Origin = (& git -C $InstallDir remote get-url origin).Trim()
       $AllowedOrigins = @(
-        $RepositoryUrl,
-        "https://github.com/DrOetker747/codex-model-router",
-        "https://github.com/DrOetker747/codex-model-router.git",
-        "git@github.com:DrOetker747/codex-model-router.git"
+        "https://github.com/curefit/codex-model-router",
+        "https://github.com/curefit/codex-model-router.git",
+        "git@github.com:curefit/codex-model-router.git"
       ) | Where-Object { $_ }
       if ($Origin -notin $AllowedOrigins) {
         throw "$InstallDir has an unrecognized origin and will not be updated: $Origin"
@@ -72,18 +85,28 @@ if (-not $CheckoutInstall) {
       if ($LASTEXITCODE -ne 0 -or $Dirty) {
         throw "$InstallDir has local changes; automatic update will not overwrite them."
       }
-      $Branch = (& git -C $InstallDir branch --show-current).Trim()
-      if ($Branch -ne "main") { throw "$InstallDir must be on its main branch to update." }
+      Assert-ImmutableRef
       $PreviousRevision = (& git -C $InstallDir rev-parse HEAD).Trim()
       & git -C $InstallDir update-ref refs/codex-router/rollback $PreviousRevision
-      & git -C $InstallDir pull --ff-only origin main
-      if ($LASTEXITCODE -ne 0) { throw "Unable to fast-forward the managed checkout." }
+      & git -C $InstallDir fetch --quiet --depth 1 origin $RepositoryRef
+      if ($LASTEXITCODE -ne 0) { throw "Unable to fetch the trusted revision." }
+      & git -C $InstallDir checkout --detach --quiet $RepositoryRef
+      if ($LASTEXITCODE -ne 0) { throw "Unable to check out the trusted revision." }
+      $ActualRevision = (& git -C $InstallDir rev-parse HEAD).Trim().ToLowerInvariant()
+      if ($ActualRevision -ne $RepositoryRef.ToLowerInvariant()) { throw "Fetched revision did not match CODEX_ROUTER_REF." }
     } elseif (Test-Path $InstallDir) {
       throw "$InstallDir exists and is not a Codex Router checkout."
     } else {
+      Assert-ImmutableRef
       New-Item -ItemType Directory -Force -Path (Split-Path $InstallDir) | Out-Null
-      & git clone --depth 1 $RepositoryUrl $InstallDir
+      & git clone --no-checkout $RepositoryUrl $InstallDir
       if ($LASTEXITCODE -ne 0) { throw "Unable to clone Codex Router." }
+      & git -C $InstallDir fetch --quiet --depth 1 origin $RepositoryRef
+      if ($LASTEXITCODE -ne 0) { throw "Unable to fetch the trusted revision." }
+      & git -C $InstallDir checkout --detach --quiet $RepositoryRef
+      if ($LASTEXITCODE -ne 0) { throw "Unable to check out the trusted revision." }
+      $ActualRevision = (& git -C $InstallDir rev-parse HEAD).Trim().ToLowerInvariant()
+      if ($ActualRevision -ne $RepositoryRef.ToLowerInvariant()) { throw "Fetched revision did not match CODEX_ROUTER_REF." }
     }
     $Repository = $InstallDir
   }
@@ -165,10 +188,7 @@ try {
       & uv venv --python 3.12 .venv
       if ($LASTEXITCODE -ne 0) { throw "uv could not create the Python environment." }
     }
-    # litellm 1.95.0 needs fastapi<0.140 (get_flat_dependant was removed);
-    # re-test before lifting either pin. src/install-plan.mjs holds the same
-    # pins and its test fails when only one copy moves.
-    & uv pip install --python $Python "litellm[proxy]==1.95.0" "fastapi==0.139.2"
+    & $Python -m pip install --require-hashes -r requirements.lock
     if ($LASTEXITCODE -ne 0) { throw "LiteLLM installation failed." }
     & node src/install-plan.mjs record python-deps
     if ($LASTEXITCODE -ne 0) { throw "Recording the Python dependency state failed." }
@@ -185,9 +205,7 @@ try {
       throw "Python 3.10+ or uv is required. Install uv from https://docs.astral.sh/uv/."
     }
     if (-not (Test-Path $Python)) { throw "The Python virtual environment was not created." }
-    & $Python -m pip install --upgrade pip
-    if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
-    & $Python -m pip install "litellm[proxy]==1.95.0" "fastapi==0.139.2"
+    & $Python -m pip install --require-hashes -r requirements.lock
     if ($LASTEXITCODE -ne 0) { throw "LiteLLM installation failed." }
     & node src/install-plan.mjs record python-deps
     if ($LASTEXITCODE -ne 0) { throw "Recording the Python dependency state failed." }

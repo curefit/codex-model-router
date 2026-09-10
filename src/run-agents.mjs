@@ -1,14 +1,19 @@
 import { spawn } from "node:child_process";
 import {
+  closeSync,
+  constants,
   existsSync,
-  mkdirSync,
+  fchmodSync,
+  lstatSync,
+  openSync,
   readFileSync,
-  writeFileSync,
+  writeSync,
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { MODEL_BY_SLUG } from "./model-registry.mjs";
+import { ensurePrivateDirectory, protectPrivateFile } from "./file-security.mjs";
 import { SOURCE_ROOT } from "./paths.mjs";
 
 const DESKTOP_CODEX =
@@ -114,11 +119,30 @@ function agentPrompt(options, model, slug) {
   return parts.join("\n\n");
 }
 
-function runAgent(options, binary, model, slug, outDir) {
+export function prepareAgentOutputDirectory(outDir) {
+  return ensurePrivateDirectory(path.join(outDir, "logs"));
+}
+
+export function persistAgentOutput(target, contents) {
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW || 0);
+  const descriptor = openSync(target, flags, 0o600);
+  try {
+    const buffer = Buffer.from(contents, "utf8");
+    let offset = 0;
+    while (offset < buffer.length) offset += writeSync(descriptor, buffer, offset);
+    fchmodSync(descriptor, 0o600);
+  } finally {
+    closeSync(descriptor);
+  }
+  protectPrivateFile(target);
+  return target;
+}
+
+function runAgent(options, binary, model, slug, logsDir) {
   return new Promise((resolve) => {
     const label = safeIdentifier(slug, "-");
-    const logPath = path.join(outDir, "logs", `${label}.log`);
-    const finalPath = path.join(outDir, "logs", `${label}.final.txt`);
+    const logPath = path.join(logsDir, `${label}.log`);
+    const finalPath = path.join(logsDir, `${label}.final.txt`);
     const args = [
       "exec",
       "--ephemeral",
@@ -160,10 +184,17 @@ function runAgent(options, binary, model, slug, outDir) {
     child.on("close", (code) => {
       if (timer) clearTimeout(timer);
       const contents = Buffer.concat(stream).toString("utf8");
-      writeFileSync(logPath, contents, { encoding: "utf8", mode: 0o644 });
-      const finalMessage = existsSync(finalPath)
-        ? readFileSync(finalPath, "utf8").trim().slice(0, 500)
-        : "";
+      persistAgentOutput(logPath, contents);
+      let finalMessage = "";
+      try {
+        const metadata = lstatSync(finalPath);
+        if (metadata.isFile() && !metadata.isSymbolicLink()) {
+          protectPrivateFile(finalPath);
+          finalMessage = readFileSync(finalPath, "utf8").trim().slice(0, 500);
+        }
+      } catch {
+        // The final output is optional; do not follow unsafe or missing paths.
+      }
       resolve({
         model,
         slug,
@@ -183,7 +214,7 @@ async function main() {
   const options = parseArguments(process.argv.slice(2));
   const binary = findCodexBinary();
   const outDir = options.outDir || path.join(options.workdir, "agents-run");
-  mkdirSync(path.join(outDir, "logs"), { recursive: true });
+  const logsDir = prepareAgentOutputDirectory(outDir);
 
   const resolved = [];
   for (const model of options.models) {
@@ -213,7 +244,7 @@ async function main() {
           cursor += 1;
           if (index >= resolved.length) return;
           const { model, slug } = resolved[index];
-          const result = await runAgent(options, binary, model, slug, outDir);
+          const result = await runAgent(options, binary, model, slug, logsDir);
           results.push(result);
           if (options.json) {
             process.stdout.write(`${JSON.stringify({ event: "done", ...result })}\n`);

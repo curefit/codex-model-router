@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { readInstallManifest } from "./install-manifest.mjs";
 import { SOURCE_ROOT, TARGET } from "./paths.mjs";
 
+const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/i;
+
 function git(args, options = {}) {
   const output = execFileSync("git", ["-C", SOURCE_ROOT, ...args], {
     encoding: "utf8",
@@ -25,13 +27,11 @@ function requireManagedCheckout() {
     throw new Error("The checkout has local changes; refusing to replace them during update.");
   }
   const origin = git(["remote", "get-url", "origin"]);
-  const configured = process.env.CODEX_ROUTER_REPOSITORY_URL;
   const allowed = new Set([
-    configured,
-    "https://github.com/duolahypercho/codex-router",
-    "https://github.com/duolahypercho/codex-router.git",
-    "git@github.com:duolahypercho/codex-router.git",
-  ].filter(Boolean));
+    "https://github.com/curefit/codex-model-router",
+    "https://github.com/curefit/codex-model-router.git",
+    "git@github.com:curefit/codex-model-router.git",
+  ]);
   if (!allowed.has(origin)) {
     throw new Error(`The origin remote is not a recognized Codex Router repository: ${origin}`);
   }
@@ -134,10 +134,24 @@ function restoreRevision(revision) {
 
 export function checkForUpdate() {
   requireManagedCheckout();
-  git(["fetch", "--quiet", "origin", "main"]);
+  const requestedCommit = pinnedUpdateCommit();
+  git(["fetch", "--quiet", "--depth", "1", "origin", requestedCommit]);
   const current = git(["rev-parse", "HEAD"]);
-  const available = git(["rev-parse", "origin/main"]);
-  return { current, available, updateAvailable: current !== available };
+  const available = git(["rev-parse", `${requestedCommit}^{commit}`]).toLowerCase();
+  if (available !== requestedCommit) {
+    throw new Error("The fetched revision did not match CODEX_ROUTER_UPDATE_COMMIT.");
+  }
+  return { current, available, requestedCommit, updateAvailable: current !== available };
+}
+
+export function pinnedUpdateCommit(environment = process.env) {
+  const value = String(environment.CODEX_ROUTER_UPDATE_COMMIT || "").trim();
+  if (!FULL_COMMIT_SHA.test(value)) {
+    throw new Error(
+      "Set CODEX_ROUTER_UPDATE_COMMIT to the trusted 40-character release commit before updating.",
+    );
+  }
+  return value.toLowerCase();
 }
 
 export function installationNeedsRefresh(manifest, revision) {

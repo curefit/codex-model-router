@@ -29,7 +29,7 @@ the same command.
 
 ```text
 Install Codex Router from:
-https://github.com/duolahypercho/codex-router
+https://github.com/curefit/codex-model-router
 
 Follow AGENTS.md. Preserve all of my existing Codex settings and ChatGPT login.
 Use only the provider authentication I choose, safely migrate recognized older
@@ -45,28 +45,33 @@ definition stores the checkout's absolute path.
 macOS or Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/duolahypercho/codex-router/main/install.sh | sh -s -- --guided
+git clone https://github.com/curefit/codex-model-router.git
+cd codex-model-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
+./install.sh --guided
 ```
 
 Windows PowerShell:
 
 ```powershell
 $installer = Join-Path $env:TEMP "codex-router-install.ps1"
-Invoke-WebRequest https://raw.githubusercontent.com/duolahypercho/codex-router/main/install.ps1 -OutFile $installer
+Invoke-WebRequest https://raw.githubusercontent.com/curefit/codex-model-router/<TRUSTED_COMMIT_SHA>/install.ps1 -OutFile $installer
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Guided
 ```
 
 Clone-and-review installation is also supported:
 
 ```sh
-git clone https://github.com/duolahypercho/codex-router.git
+git clone https://github.com/curefit/codex-model-router.git
 cd codex-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
 ./install.sh --guided
 ```
 
 ```powershell
-git clone https://github.com/duolahypercho/codex-router.git
+git clone https://github.com/curefit/codex-model-router.git
 Set-Location codex-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
 ./install.ps1 -Guided
 ```
 
@@ -262,11 +267,17 @@ Windows:
 ./codex-router.ps1 rollback
 ```
 
-The updater requires a clean checkout on the recognized GitHub origin. It
-fetches `origin/main`, retains the current revision under
-`refs/codex-router/rollback`, fast-forwards, and reinstalls. A failed install
-automatically checks out and reinstalls the previous revision. `update check`
-only compares the revisions and changes nothing.
+The updater requires a clean checkout on the recognized Curefit GitHub origin
+and an explicit `CODEX_ROUTER_UPDATE_COMMIT` containing a trusted 40-character
+commit SHA. It fetches only that requested revision, retains the current
+revision under `refs/codex-router/rollback`, fast-forwards, and reinstalls. A
+failed install automatically checks out and reinstalls the previous revision.
+`update check` only compares the revisions and changes nothing.
+
+```sh
+CODEX_ROUTER_UPDATE_COMMIT=<TRUSTED_COMMIT_SHA> ./bin/update check
+CODEX_ROUTER_UPDATE_COMMIT=<TRUSTED_COMMIT_SHA> ./bin/update
+```
 
 The reinstall skips dependency work whose inputs are unchanged, so an update
 that carries no `package-lock.json` or LiteLLM pin change costs a service
@@ -280,7 +291,8 @@ and restarts the per-user router service. Fully quit and reopen Codex afterward
 so it reloads the new URL.
 
 `./bin/rollback` switches to the cached previous revision and reinstalls it. A
-later `./bin/update` returns the managed checkout to `main` before updating.
+later updates require another explicit trusted commit; the updater never
+follows a moving branch automatically.
 
 For a source archive without `.git`, download and install a newer tagged archive
 instead. Release pages provide SHA-256 checksums and provenance attestations.

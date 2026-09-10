@@ -47,19 +47,25 @@ each other, replied, and recorded the exchange.
 **Terminal (macOS/Linux):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DrOetker747/codex-model-router/main/install.sh | sh
+git clone https://github.com/curefit/codex-model-router.git
+cd codex-model-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
+./install.sh --guided
 ```
 
 **Windows PowerShell:**
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-irm https://raw.githubusercontent.com/DrOetker747/codex-model-router/main/install.ps1 | iex
+git clone https://github.com/curefit/codex-model-router.git
+Set-Location codex-model-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
+./install.ps1 -Guided
 ```
 
 **Or just paste this into Codex, opencode, or any coding agent:**
 
-> Install the Codex Model Router from https://github.com/DrOetker747/codex-model-router
+> Install the Codex Model Router from https://github.com/curefit/codex-model-router
 > using the official install script, configure my opencode Go API key (ask me
 > for it), refresh the model catalog, and make sure the router service is
 > running and Codex is pointed at it. Preserve my native GPT models, my
@@ -142,7 +148,10 @@ completion instead of dropping the connection.
 ### macOS / Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DrOetker747/codex-model-router/main/install.sh | sh
+git clone https://github.com/curefit/codex-model-router.git
+cd codex-model-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
+./install.sh --guided
 ```
 
 Follow the prompts, enter your opencode Go API key (or any other provider key), and
@@ -153,16 +162,23 @@ background service, and the Codex configuration.
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-irm https://raw.githubusercontent.com/DrOetker747/codex-model-router/main/install.ps1 | iex
+git clone https://github.com/curefit/codex-model-router.git
+Set-Location codex-model-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
+./install.ps1 -Guided
 ```
 
 ### From a checkout
 
 ```bash
-git clone https://github.com/DrOetker747/codex-model-router.git
+git clone https://github.com/curefit/codex-model-router.git
 cd codex-model-router
+git checkout --detach <TRUSTED_COMMIT_SHA>
 ./install.sh --guided
 ```
+
+For unattended bootstrap, set `CODEX_ROUTER_REF` to a trusted 40-character
+commit SHA. Mutable branch names are rejected by the installer.
 
 ### Requirements
 
