@@ -249,9 +249,12 @@ function rewriteModelMessages(messages, model) {
 }
 
 function normalizeNativeModel(model) {
-  return Object.hasOwn(model, "supports_reasoning_summaries")
+  const withSummarySupport = Object.hasOwn(model, "supports_reasoning_summaries")
     ? model
     : { ...model, supports_reasoning_summaries: false };
+  return Object.hasOwn(withSummarySupport, "supports_parallel_tool_calls")
+    ? withSummarySupport
+    : { ...withSummarySupport, supports_parallel_tool_calls: false };
 }
 
 export function routedModel(template, model) {
@@ -290,6 +293,9 @@ export function routedModel(template, model) {
         }
       : null,
     supports_reasoning_summaries: model.supportsReasoningSummaries === true,
+    // External routes opt in only after parallel tool-call forwarding is
+    // verified; older catalogs still need this required Codex field.
+    supports_parallel_tool_calls: model.supportsParallelToolCalls === true,
     default_reasoning_summary:
       model.supportsReasoningSummaries === true
         ? model.defaultReasoningSummary || "auto"

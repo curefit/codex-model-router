@@ -76,6 +76,18 @@ test("routed models advertise reasoning summaries only when the registry opts in
   assert.equal(summarized.default_reasoning_summary, "auto");
 });
 
+test("merged catalogs always include the current Codex tool-capability field", () => {
+  const merged = buildMergedCatalog({ models: [template] }, [grok]);
+  const bySlug = new Map(merged.map((model) => [model.slug, model]));
+  assert.equal(bySlug.get("gpt-5.5").supports_parallel_tool_calls, false);
+  assert.equal(bySlug.get("grok-oauth/grok-4.5").supports_parallel_tool_calls, false);
+  assert.equal(
+    routedModel(template, { ...grok, supportsParallelToolCalls: true })
+      .supports_parallel_tool_calls,
+    true,
+  );
+});
+
 test("routed models announce availability only when curated with NUX copy", () => {
   // Default stays null: an empty announcement card must never render.
   const plain = routedModel(template, grok);
